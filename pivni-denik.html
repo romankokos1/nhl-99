@@ -10723,7 +10723,7 @@ var qrcode = function() {
       if(r.ok){ p.local=false; reakSave(); } else toast('Reakce se uložila jen u tebe', true);
     }catch(e){ toast('Reakce se uložila jen u tebe', true); }
   }
-  const REAK_PICK=['👍','🔥','😂','🤔','😅'], REAK_AW=['👏','🏆','🔥','😂','🤔','😅'];
+  const REAK_PICK=['👍','🔥','😂','🤔','😅'], REAK_AW=['👏','🔥','😂','🤔','😅'];
   const reakNorm=t=>t==='ano'?'👍':(t==='ne'?'😅':t);
   function reakBar(pick, pal, allowOwn){
     pal=pal||REAK_PICK;
