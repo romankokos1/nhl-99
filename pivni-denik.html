@@ -1524,8 +1524,14 @@
   .bil-banner2 .bb-ic{width:30px; height:30px;}
   .bil-banner2 .bb-t{font-size:14px;}
   .bil-reacts{display:flex; gap:6px; margin-top:7px;}
-  .bil-react{flex:1; padding:6px 4px; border-radius:var(--r-pill); border:1px solid var(--hairline-strong); background:var(--surface); color:var(--text-2); font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;}
-  .bil-react b{color:var(--amber-bright);}
+  .bil-aw>div:last-child{flex:1; min-width:0;}
+  .bil-aw .bil-reacts{margin-top:10px;}
+  .bil-aw .bil-react{flex:0 1 auto; padding:5px 11px;}
+  .bil-react{flex:1 1 0; min-width:0; padding:5px 2px; font-size:15px; line-height:1.1; border-radius:var(--r-pill); border:1px solid var(--hairline-strong); background:var(--surface); color:var(--text-2); font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;}
+  .bil-react b{color:var(--amber-bright); font-size:11px; margin-left:3px;}
+  .bil-reacts{flex-wrap:wrap;}
+  .bil-react.has,.bil-react.on{flex:0 0 auto; padding:5px 8px;}
+  .bil-react:not(.has):not(.on){opacity:.75;}
   .bil-react.on{background:var(--amber); border-color:transparent; color:#241703;}
   .bil-react.on b{color:#241703;}
   .bil-react:disabled{cursor:default; opacity:.8;}
@@ -10680,7 +10686,7 @@ var qrcode = function() {
     const aw=bilAwards(bilYear);
     if(!aw.length) return '<div class="bil-empty">Na ceny je zatím málo dat. Potřebujeme alespoň dva lidi s pár zápisy v roce '+bilYear+'.</div>';
     return '<p class="bil-lead">Ceny se počítají samy z vašich zápisů. Žádný záměr, jen statistika.</p>'
-      +aw.map(a=>'<div class="bil-aw"><div class="aw-ic">'+bilIc(a.ic)+'</div><div><div class="aw-t">'+esc(a.t)+'</div><div class="aw-w">'+bilAvatars(a.w)+esc(a.w.join(' & '))+'</div><div class="aw-d">'+esc(a.d)+'</div><div class="aw-j">'+esc(a.j)+'</div></div></div>').join('');
+      +aw.map(a=>'<div class="bil-aw"><div class="aw-ic">'+bilIc(a.ic)+'</div><div><div class="aw-t">'+esc(a.t)+'</div><div class="aw-w">'+bilAvatars(a.w)+esc(a.w.join(' & '))+'</div><div class="aw-d">'+esc(a.d)+'</div><div class="aw-j">'+esc(a.j)+'</div>'+reakBar({id:'cena|'+bilYear+'|'+a.t, osoba:''},REAK_AW,true)+'</div></div>').join('');
   }
 
   /* ---- reactions on Bilance picks ---- */
@@ -10716,12 +10722,19 @@ var qrcode = function() {
       if(r.ok){ p.local=false; reakSave(); } else toast('Reakce se uložila jen u tebe', true);
     }catch(e){ toast('Reakce se uložila jen u tebe', true); }
   }
-  function reakBar(pick){
-    const rs=rokReakce.filter(x=>x.cil===pick.id), mine=cfg.name? rs.find(x=>x.osoba===cfg.name):null;
-    const own=pick.osoba===cfg.name;
-    const btn=(typ,lab)=>{ const n=rs.filter(x=>x.typ===typ).length; const who=rs.filter(x=>x.typ===typ).map(x=>x.osoba).join(', ');
-      return '<button type="button" class="bil-react'+(mine&&mine.typ===typ?' on':'')+'"'+(own?' disabled':' data-bil-react="'+esc(pick.id)+'" data-typ="'+typ+'"')+(who?' title="'+esc(who)+'"':'')+'>'+lab+(n?' <b>'+n+'</b>':'')+'</button>'; };
-    return '<div class="bil-reacts">'+btn('ano','👍 Souhlas')+btn('ne','😅 Vážně?')+'</div>';
+  const REAK_PICK=['👍','🔥','😂','🍻','🤔','😅'], REAK_AW=['👏','🏆','🔥','😂','🤔','😅'];
+  const reakNorm=t=>t==='ano'?'👍':(t==='ne'?'😅':t);
+  function reakBar(pick, pal, allowOwn){
+    pal=pal||REAK_PICK;
+    const rs=rokReakce.filter(x=>x.cil===pick.id).map(x=>({osoba:x.osoba, typ:(x.typ==='ano'&&pal===REAK_AW)?'👏':reakNorm(x.typ)}));
+    const mine=cfg.name? rs.find(x=>x.osoba===cfg.name):null;
+    const own=!allowOwn && pick.osoba===cfg.name;
+    const items=pal.concat(rs.map(x=>x.typ).filter(t=>pal.indexOf(t)<0).filter((t,i,a)=>a.indexOf(t)===i));
+    return '<div class="bil-reacts">'+items.map(t=>{
+      const who=rs.filter(x=>x.typ===t).map(x=>x.osoba), n=who.length;
+      if(own && !n) return '';
+      return '<button type="button" class="bil-react'+(mine&&mine.typ===t?' on':'')+(n?' has':'')+'"'+(own?' disabled':' data-bil-react="'+esc(pick.id)+'" data-typ="'+t+'"')+(n?' title="'+esc(who.join(', '))+'"':'')+'>'+t+(n?'<b>'+n+'</b>':'')+'</button>';
+    }).join('')+'</div>';
   }
 
   /* ---- Pivní bingo ---- */
