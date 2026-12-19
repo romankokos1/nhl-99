@@ -1489,6 +1489,36 @@
   html.xmas .xm-hat{display:block; position:absolute; left:-1px; top:-12px; width:28px; height:21px; transform:rotate(-14deg); pointer-events:none;}
   @media (prefers-reduced-motion:reduce){ .xm-snow i,.xm-garland{animation:none !important;} }
   .topbar{position:relative;}
+
+  .bil-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .bil-cell{padding:0; border:0; background:none; text-align:left; cursor:pointer; font:inherit; color:inherit; display:block; width:100%;}
+  .bil-cell.static{cursor:default;}
+  .bil-poster{position:relative; aspect-ratio:4/5; border-radius:var(--r-card); overflow:hidden; background-size:cover; background-position:center; border:1px solid var(--hairline-strong);
+    background-color:var(--surface-2); display:block;}
+  .bil-poster::after{content:''; position:absolute; inset:0; background:linear-gradient(to top, rgba(14,8,3,.92) 0%, rgba(14,8,3,.55) 38%, rgba(14,8,3,0) 68%);}
+  .bil-poster.nophoto{background-image:linear-gradient(155deg, #3a2815, #1f150c);}
+  html.xmas .bil-poster.nophoto{background-image:linear-gradient(155deg, #4a2320, #1f2a1d);}
+  .bil-poster.blank{background:transparent; border:1.5px dashed var(--hairline-strong);}
+  .bil-poster.blank::after{display:none;}
+  .bil-poster.off{opacity:.45;}
+  .bp-ghost{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:rgba(232,163,61,.2); z-index:1;}
+  .bp-ghost svg{width:46%; height:46%; stroke-width:1.2;}
+  .bp-cat{position:absolute; top:9px; left:9px; z-index:3; display:flex; align-items:center; gap:5px; padding:4px 9px 4px 7px; border-radius:99px; background:rgba(20,12,5,.72); backdrop-filter:blur(4px);
+    font-size:10.5px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--amber-bright);}
+  .bp-cat svg{width:13px; height:13px;}
+  .bil-poster.blank .bp-cat{background:none; backdrop-filter:none; color:var(--text-3);}
+  .bp-r{position:absolute; top:9px; right:9px; z-index:3; padding:4px 8px; border-radius:99px; background:var(--amber); color:#241703; font-size:12px; font-weight:800;}
+  .bp-bot{position:absolute; left:11px; right:11px; bottom:10px; z-index:3;}
+  .bp-n{font-size:16px; font-weight:800; line-height:1.15; color:var(--foam); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;}
+  .bil-poster.blank .bp-n{font-size:14px; font-weight:600; color:var(--text-3);}
+  .bp-s{font-size:12px; color:var(--text-2); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .bil-person{margin-bottom:var(--s5);}
+  .bil-ph{display:flex; align-items:center; gap:9px; margin-bottom:9px; font-size:16px; color:var(--foam);}
+  .bil-ph .mini-avatar{width:28px; height:28px; font-size:11px;}
+  .bil-ph span:last-child{margin-left:auto; font-size:12px; color:var(--text-3);}
+  .bil-cand .bd-ph{width:52px; height:52px; border-radius:12px; object-fit:cover; flex-shrink:0; background:var(--bg-2);}
+  .bil-cand .bd-ic{display:flex; align-items:center; justify-content:center; color:var(--amber-deep); border:1px solid var(--hairline);}
+  .bil-cand .bd-ic svg{width:24px; height:24px;}
 </style>
 </head>
 <body>
@@ -10388,7 +10418,7 @@ var qrcode = function() {
   /* ===================== Bilance roku ===================== */
   const BIL_LKEY='pivni-denik-rok-v1';
   let rokVyber=[]; // [{id, osoba, rok, kategorie, klic, nazev, podnazev}]
-  let bilYear=new Date().getFullYear(), bilTab='my', bilCat=null;
+  let bilYear=new Date().getFullYear(), bilTab='my', bilCat=null, bilAll=false;
   const BIL_IC={
     pivo:'<path d="M7 5h9v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z"/><path d="M16 8h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2"/><path d="M7 5c0-1.5 1.5-2.5 3-2 1-1 3-1 3.5.5"/>',
     pivovar:'<path d="M4 20V9l8-5 8 5v11z"/><path d="M9 20v-6h6v6"/>',
@@ -10476,7 +10506,7 @@ var qrcode = function() {
     }
     out.sort((a,b)=>b.score-a.score);
     // de-dupe by key, keep top 6
-    const seen=new Set(); return out.filter(c=>{ if(seen.has(c.klic)) return false; seen.add(c.klic); return true; }).slice(0,6);
+    const seen=new Set(); return out.filter(c=>{ if(seen.has(c.klic)) return false; seen.add(c.klic); return true; }).slice(0,40);
   }
 
   // ---- party awards ----
@@ -10550,45 +10580,72 @@ var qrcode = function() {
     else if(bilTab==='party') body.innerHTML=bilPartyHtml();
     else body.innerHTML=bilAwardsHtml();
   }
+  function bilPhoto(p){
+    const k=p.kategorie, osoba=p.osoba;
+    const pick=l=>{ const f=l.filter(b=>b.foto); if(!f.length) return ''; f.sort((x,y)=>(y.osoba===osoba)-(x.osoba===osoba) || (y.rating||0)-(x.rating||0)); return f[0].foto; };
+    let path='';
+    if(k==='pivo'||k==='objev'||k==='propadak') path=pick(beers.filter(b=>beerKey(b)===p.klic));
+    else if(k==='pivovar') path=pick(beers.filter(b=>beerBreweries(b).some(n=>norm(n)===p.klic)));
+    else if(k==='podnik'){
+      const vp=venuePhotos.find(v=>v.klic===p.klic); path=vp? vp.cesta : pick(beers.filter(b=>norm(b.where||'')===p.klic));
+    }else if(k==='vecer') path=pick(beers.filter(b=>b.osoba===osoba && b.date===p.klic));
+    return path? storageUrl(path) : '';
+  }
+  function bilRating(p){
+    if(p.kategorie==='pivo'||p.kategorie==='objev'||p.kategorie==='propadak'){
+      const b=beers.find(x=>x.osoba===p.osoba && beerKey(x)===p.klic && x.rating>0); return b? b.rating+'/10' : '';
+    }
+    return '';
+  }
+  function bilPoster(p, cat, big){
+    const ph=bilPhoto(p), r=bilRating(p);
+    return '<div class="bil-poster'+(ph?'':' nophoto')+(big?' big':'')+'" data-cat="'+cat.k+'"'+(ph?' style="background-image:url(\''+esc(ph)+'\')"':'')+'>'
+      +(ph?'':'<span class="bp-ghost">'+bilIc(cat.k)+'</span>')
+      +'<span class="bp-cat">'+bilIc(cat.k)+cat.t+'</span>'+(r?'<span class="bp-r">'+r+'</span>':'')
+      +'<div class="bp-bot"><div class="bp-n">'+esc(p.nazev)+'</div>'+(p.podnazev?'<div class="bp-s">'+esc(p.podnazev)+'</div>':'')+'</div></div>';
+  }
   function bilMyHtml(){
     if(!cfg.name) return '<div class="bil-empty">Nejdřív si v nastavení vyplň jméno.</div>';
     const yb=bilYb(beers.filter(b=>b.osoba===cfg.name), bilYear);
     if(yb.length<3) return '<div class="bil-empty">Za rok '+bilYear+' máš zatím jen '+yb.length+' '+bilPlural(yb.length,'zápis','zápisy','zápisů')+'. Pár piv si ještě zapiš a vrať se.</div>';
     const done=BIL_CATS.filter(c=>bilPick(cfg.name,bilYear,c.k)).length;
-    let h='<p class="bil-lead">Vyber si, co bylo letos nejlepší. U každé kategorie ti appka podle tvých zápisů poradí, co by vybrala ona — ty rozhoduješ.</p>';
-    h+='<div class="bil-fill hint-line" style="font-size:12.5px;color:var(--text-3)">Hotovo '+done+' z '+BIL_CATS.length+'</div>';
+    let h='<p class="bil-lead">Vyber si, co bylo letos nejlepší. U každé kategorie ti appka podle tvých zápisů poradí, co by vybrala ona — ty rozhoduješ. Klepnutím na kartu výběr změníš.</p>';
+    h+='<div class="bil-fill" style="font-size:12.5px;color:var(--text-3)">Hotovo '+done+' z '+BIL_CATS.length+'</div><div class="bil-grid">';
     BIL_CATS.forEach(c=>{
       const p=bilPick(cfg.name,bilYear,c.k);
       const has=bilCandidates(c.k,cfg.name,bilYear).length>0;
-      h+='<button type="button" class="bil-cat'+(p?' done':'')+'" data-bil-cat="'+c.k+'"'+(has||p?'':' style="opacity:.5"')+'>'
-        +'<span class="bc-ic">'+bilIc(c.k)+'</span><span class="bc-tx"><span class="bc-t">'+c.t+'</span>'
-        +(p? '<span class="bc-v">'+esc(p.nazev)+'</span>'+(p.podnazev?'<span class="bc-s">'+esc(p.podnazev)+'</span>':'') : '<span class="bc-v none">'+(has?'Vybrat…':'Zatím není z čeho vybírat')+'</span>')
-        +'</span><span class="bil-check">'+(p?'✓':'›')+'</span></button>';
+      h+='<button type="button" class="bil-cell" data-bil-cat="'+c.k+'">'
+        +(p? bilPoster(p,c) : '<div class="bil-poster blank'+(has?'':' off')+'"><span class="bp-ghost">'+bilIc(c.k)+'</span><span class="bp-cat">'+c.t+'</span><div class="bp-bot"><div class="bp-n">'+(has?'Vybrat…':'Není z čeho')+'</div></div></div>')
+        +'</button>';
     });
-    return h;
+    return h+'</div>';
   }
   function bilCatHtml(){
     const c=BIL_CATS.find(x=>x.k===bilCat); if(!c) return '';
     const cands=bilCandidates(c.k,cfg.name,bilYear), cur=bilPick(cfg.name,bilYear,c.k);
     let h='<button type="button" class="bil-back" data-bil-back>‹ Zpět na přehled</button><h3 class="bil-q">'+c.q+'</h3>';
     if(!cands.length) return h+'<div class="bil-empty">Tady zatím není z čeho vybírat.</div>';
-    cands.forEach((x,i)=>{
+    const lim=bilAll?cands.length:8;
+    cands.slice(0,lim).forEach((x,i)=>{
       const sel=cur && cur.klic===x.klic;
-      h+='<button type="button" class="bil-cand'+(sel?' sel':'')+'" data-bil-pick="'+i+'"><span class="bd-tx"><div class="bd-n">'+esc(x.nazev)+'</div><div class="bd-s">'+esc((x.podnazev?x.podnazev+' · ':'')+x.why)+'</div></span>'
+      const ph=bilPhoto({kategorie:c.k,osoba:cfg.name,klic:x.klic});
+      h+='<button type="button" class="bil-cand'+(sel?' sel':'')+'" data-bil-pick="'+i+'">'
+        +(ph?'<img class="bd-ph" src="'+esc(ph)+'" alt="" loading="lazy">':'<span class="bd-ph bd-ic">'+bilIc(c.k)+'</span>')
+        +'<span class="bd-tx"><div class="bd-n">'+esc(x.nazev)+'</div><div class="bd-s">'+esc((x.podnazev?x.podnazev+' · ':'')+x.why)+'</div></span>'
         +(i===0?'<span class="bil-tip">Tip appky</span>':'')+(sel?'<span class="bil-check">✓</span>':'')+'</button>';
     });
+    if(cands.length>lim) h+='<button type="button" class="btn btn-ghost" data-bil-all style="width:100%">Zobrazit všech '+cands.length+'</button>';
     return h;
   }
   function bilPartyHtml(){
     const yp=rokVyber.filter(x=>x.rok===bilYear);
     if(!yp.length) return '<div class="bil-empty">Zatím nikdo nic nevybral. Začni záložkou „Můj rok“.</div>';
-    const people=Array.from(new Set(yp.map(x=>x.osoba)));
-    let h='<p class="bil-lead">Co kdo vybral jako nejlepší za rok '+bilYear+'.</p>';
-    BIL_CATS.forEach(c=>{
-      const rows=yp.filter(x=>x.kategorie===c.k); if(!rows.length) return;
-      h+='<div class="bil-pg"><h4>'+bilIc(c.k)+c.t+'</h4>';
-      rows.forEach(x=>{ h+='<div class="bil-prow">'+bilAvatars([x.osoba])+'<span class="pr-n">'+esc(x.nazev)+(x.podnazev?'<small>'+esc(x.podnazev)+'</small>':'')+'</span></div>'; });
-      h+='</div>';
+    const people=Array.from(new Set(yp.map(x=>x.osoba))).sort((a,b)=>(b===cfg.name)-(a===cfg.name)||a.localeCompare(b,'cs'));
+    let h='';
+    people.forEach(p=>{
+      const rows=BIL_CATS.map(c=>({c:c,p:yp.find(x=>x.osoba===p&&x.kategorie===c.k)})).filter(x=>x.p);
+      h+='<div class="bil-person"><div class="bil-ph">'+bilAvatars([p])+'<b>'+esc(p)+'</b><span>'+rows.length+' z '+BIL_CATS.length+'</span></div><div class="bil-grid">'
+        +rows.map(x=>'<div class="bil-cell static">'+bilPoster(x.p,x.c)+'</div>').join('')+'</div></div>';
     });
     return h;
   }
@@ -10631,12 +10688,13 @@ var qrcode = function() {
   }
   xmasInit();
   document.addEventListener('click', e=>{
-    const t=e.target.closest('[data-bil-year],[data-bil-tab],[data-bil-cat],[data-bil-back],[data-bil-pick],#bil-banner,#bil-close'); if(!t) return;
+    const t=e.target.closest('[data-bil-year],[data-bil-tab],[data-bil-cat],[data-bil-back],[data-bil-pick],[data-bil-all],#bil-banner,#bil-close'); if(!t) return;
     if(t.id==='bil-banner'){ openBilance('my'); return; }
     if(t.id==='bil-close'){ $('#bil-overlay').classList.remove('show'); return; }
     if(t.dataset.bilYear){ bilYear=+t.dataset.bilYear; bilCat=null; bilRender(); }
     else if(t.dataset.bilTab){ bilTab=t.dataset.bilTab; bilCat=null; bilRender(); }
-    else if(t.dataset.bilCat){ bilCat=t.dataset.bilCat; bilRender(); }
+    else if(t.dataset.bilCat){ bilCat=t.dataset.bilCat; bilAll=false; bilRender(); }
+    else if(t.hasAttribute('data-bil-all')){ bilAll=true; bilRender(); }
     else if(t.hasAttribute('data-bil-back')){ bilCat=null; bilRender(); }
     else if(t.dataset.bilPick!==undefined){ bilChoose(+t.dataset.bilPick); }
   });
