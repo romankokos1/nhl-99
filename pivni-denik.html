@@ -1529,7 +1529,8 @@
   .bil-aw .bil-react{flex:0 1 auto; padding:5px 11px;}
   .bil-react{flex:1 1 0; min-width:0; padding:5px 2px; font-size:15px; line-height:1.1; border-radius:var(--r-pill); border:1px solid var(--hairline-strong); background:var(--surface); color:var(--text-2); font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;}
   .bil-react b{color:var(--amber-bright); font-size:11px; margin-left:3px;}
-  .bil-reacts{flex-wrap:wrap;}
+  .bil-reacts{flex-wrap:nowrap;}
+  .bil-aw .bil-reacts{flex-wrap:wrap;}
   .bil-react.has,.bil-react.on{flex:0 0 auto; padding:5px 8px;}
   .bil-react:not(.has):not(.on){opacity:.75;}
   .bil-react.on{background:var(--amber); border-color:transparent; color:#241703;}
@@ -10722,7 +10723,7 @@ var qrcode = function() {
       if(r.ok){ p.local=false; reakSave(); } else toast('Reakce se uložila jen u tebe', true);
     }catch(e){ toast('Reakce se uložila jen u tebe', true); }
   }
-  const REAK_PICK=['👍','🔥','😂','🍻','🤔','😅'], REAK_AW=['👏','🏆','🔥','😂','🤔','😅'];
+  const REAK_PICK=['👍','🔥','😂','🤔','😅'], REAK_AW=['👏','🏆','🔥','😂','🤔','😅'];
   const reakNorm=t=>t==='ano'?'👍':(t==='ne'?'😅':t);
   function reakBar(pick, pal, allowOwn){
     pal=pal||REAK_PICK;
