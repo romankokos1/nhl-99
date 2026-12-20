@@ -1534,15 +1534,6 @@
   .bil-react.on b{color:#241703;}
   .bil-react:disabled{cursor:default; opacity:.8;}
 
-  .bil-thx-all{padding:14px 16px; margin-bottom:var(--s3); border-radius:var(--r-card); border:1px solid var(--hairline-strong); background:linear-gradient(135deg, rgba(232,163,61,.14), rgba(232,163,61,.04)); color:var(--text-2); font-size:14px;}
-  .bil-thx-all b{color:var(--amber-bright); font-size:20px;}
-  .bil-thx-all div{margin-top:4px; font-size:13px; color:var(--text-3);}
-  .bil-thx{display:flex; gap:12px; align-items:flex-start; padding:12px 14px; margin-bottom:7px; background:var(--surface); border:1px solid var(--hairline); border-radius:var(--r-sm);}
-  .bil-thx .mini-avatar{width:30px; height:30px; font-size:11px; margin-top:1px;}
-  .bil-thx .tx-n{font-weight:800; color:var(--foam); font-size:15px;}
-  .bil-thx .tx-d{font-size:13.5px; color:var(--text-2); margin-top:2px; line-height:1.4;}
-  .bil-note{display:flex; gap:10px; padding:11px 13px; margin-bottom:7px; background:var(--surface-2); border-left:3px solid var(--amber); border-radius:var(--r-sm); font-size:14px; color:var(--text);}
-  .bil-note b{color:var(--foam); font-size:13px;}
   .bil-ta{width:100%; box-sizing:border-box; margin:10px 0; padding:12px; border-radius:var(--r-sm); border:1px solid var(--hairline-strong); background:var(--surface); color:var(--text); font:inherit; font-size:14px; resize:vertical;}
 
   .autor-card{position:relative; margin:0 0 var(--s3); padding:18px 46px 12px 20px; border-radius:var(--r-card); border:1px solid var(--hairline-strong);
@@ -2434,7 +2425,6 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
         <button type="button" class="seg-btn active" data-bil-tab="my">Můj rok</button>
         <button type="button" class="seg-btn" data-bil-tab="party">Parta</button>
         <button type="button" class="seg-btn" data-bil-tab="awards">Ceny</button>
-        <button type="button" class="seg-btn" data-bil-tab="thanks">Díky</button>
       </div>
       <div id="bil-body"></div>
     </div>
@@ -10628,7 +10618,6 @@ var qrcode = function() {
     document.querySelectorAll('#bil-tabs .seg-btn').forEach(b=>b.classList.toggle('active', b.dataset.bilTab===bilTab));
     if(bilTab==='my') body.innerHTML = bilCat? bilCatHtml() : bilMyHtml();
     else if(bilTab==='party') body.innerHTML=bilPartyHtml();
-    else if(bilTab==='thanks') body.innerHTML=bilThanksHtml();
     else body.innerHTML=bilAwardsHtml();
   }
   function bilPhoto(p){
@@ -10755,48 +10744,6 @@ var qrcode = function() {
     }).join('')+'</div>';
   }
 
-  function bilThanksHtml(){
-    const Y=bilYear, yb=bilYb(beers,Y);
-    if(!yb.length) return '<div class="bil-empty">Za rok '+Y+' zatím nejsou žádné zápisy.</div>';
-    const people=Array.from(new Set(yb.map(b=>b.osoba).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'cs'));
-    const firstP={}, firstB={};
-    beers.slice().filter(b=>b.date).sort((a,b)=>a.date.localeCompare(b.date)).forEach(b=>{
-      const pk=norm(b.where||''); if(pk && b.context!=='doma' && !firstP[pk]) firstP[pk]={o:b.osoba,y:+b.date.slice(0,4)};
-      beerBreweries(b).forEach(n=>{ const k=norm(n); if(k && !firstB[k]) firstB[k]={o:b.osoba,y:+b.date.slice(0,4)}; });
-    });
-    const nBr=new Set(yb.flatMap(b=>beerBreweries(b).map(norm))).size, nPl=new Set(yb.map(b=>norm(b.where||'')).filter(Boolean)).size;
-    let h='<p class="bil-lead">Deník je jen tak dobrý, jak moc do něj kluci přispívají. Tohle je poděkování všem, kdo ho v roce '+Y+' naplnili.</p>'
-      +'<div class="bil-thx-all"><b>'+yb.length+'</b> '+bilPlural(yb.length,'pivo','piva','piv')+' · <b>'+nBr+'</b> '+bilPlural(nBr,'pivovar','pivovary','pivovarů')+' · <b>'+nPl+'</b> '+bilPlural(nPl,'podnik','podniky','podniků')+'<div>Dohromady, díky vám.</div></div>';
-    people.forEach(p=>{
-      const mine=yb.filter(b=>b.osoba===p), ph=mine.filter(b=>b.foto).length+venuePhotos.filter(v=>v.osoba===p && String(v.vytvoreno||'').slice(0,4)==String(Y)).length;
-      let com=0; Object.keys(commentsMap).forEach(k=>commentsMap[k].forEach(c=>{ if(c.osoba===p && String(c.date||'').slice(0,4)==String(Y)) com++; }));
-      const np=Object.keys(firstP).filter(k=>firstP[k].o===p && firstP[k].y===Y).length, nb=Object.keys(firstB).filter(k=>firstB[k].o===p && firstB[k].y===Y).length;
-      const bits=[mine.length+' '+bilPlural(mine.length,'zápis','zápisy','zápisů')];
-      if(ph) bits.push(ph+' '+bilPlural(ph,'fotku','fotky','fotek'));
-      if(com) bits.push(com+' '+bilPlural(com,'komentář','komentáře','komentářů'));
-      if(np) bits.push(np+' '+bilPlural(np,'nový podnik','nové podniky','nových podniků')+' pro partu');
-      if(nb) bits.push(nb+' '+bilPlural(nb,'nový pivovar','nové pivovary','nových pivovarů')+' pro partu');
-      h+='<div class="bil-thx">'+bilAvatars([p])+'<div><div class="tx-n">Díky, '+esc(p)+'</div><div class="tx-d">za '+esc(bits.slice(0,-1).join(', ')+(bits.length>1?' a ':'')+bits[bits.length-1])+'</div></div></div>';
-    });
-    const vz=rokVyber.filter(x=>x.rok===Y && x.kategorie==='vzkaz' && x.nazev);
-    h+='<div class="bil-sec">Vzkazy do nového roku</div>';
-    if(vz.length) h+=vz.map(x=>'<div class="bil-note">'+bilAvatars([x.osoba])+'<div><b>'+esc(x.osoba)+'</b><div>'+esc(x.nazev)+'</div></div></div>').join('');
-    else h+='<div class="bil-empty" style="padding:10px 8px">Zatím žádný vzkaz.</div>';
-    const my=cfg.name? vz.find(x=>x.osoba===cfg.name):null;
-    if(cfg.name) h+='<textarea id="bil-vzkaz" class="bil-ta" maxlength="200" rows="3" placeholder="Tvůj vzkaz partě (max. 200 znaků)">'+esc(my?my.nazev:'')+'</textarea><button type="button" class="btn btn-primary" data-bil-vzkaz style="width:100%">Uložit vzkaz</button>';
-    return h;
-  }
-  async function bilSaveVzkaz(){
-    const t=($('#bil-vzkaz').value||'').trim().slice(0,200); if(!cfg.name) return;
-    const id=cfg.name+'|'+bilYear+'|vzkaz';
-    rokVyber=rokVyber.filter(r=>r.id!==id);
-    if(!t){ bilLocalSave(); bilRender(); if(sbConfigured()) try{ await fetch(cfg.url.replace(/\/$/,'')+'/rest/v1/rok_vyber?id=eq.'+encodeURIComponent(id), {method:'DELETE', headers:sbHeaders()}); }catch(e){} return; }
-    const p={id:id, osoba:cfg.name, rok:bilYear, kategorie:'vzkaz', klic:'', nazev:t, podnazev:'', local:true};
-    rokVyber.push(p); bilLocalSave(); bilRender();
-    const ok=await rokPush(p);
-    if(ok){ p.local=false; bilLocalSave(); toast('Vzkaz uložen'); } else toast(sbConfigured()?'Vzkaz se uložil jen u tebe':'Vzkaz uložen v telefonu', sbConfigured());
-  }
-
   /* ---- Vzkaz od autora (hlavní stránka) ---- */
   const AUTOR_ID='autor|vzkaz', AUTOR_SEEN='pivni-denik-autor-seen-v1';
   try{ if(/[?&]autor=1/.test(location.search)) localStorage.setItem('pivni-denik-autor-v1','1'); }catch(e){}
@@ -10866,9 +10813,8 @@ var qrcode = function() {
   }
   xmasInit();
   document.addEventListener('click', e=>{
-    const t=e.target.closest('[data-bil-year],[data-bil-tab],[data-bil-cat],[data-bil-back],[data-bil-pick],[data-bil-all],[data-bil-react],[data-bil-vzkaz],#bil-banner,#bil-close'); if(!t) return;
+    const t=e.target.closest('[data-bil-year],[data-bil-tab],[data-bil-cat],[data-bil-back],[data-bil-pick],[data-bil-all],[data-bil-react],#bil-banner,#bil-close'); if(!t) return;
     if(t.id==='bil-banner'){ openBilance('my'); return; }
-    if(t.hasAttribute('data-bil-vzkaz')){ bilSaveVzkaz(); return; }
     if(t.dataset.bilReact){ reakToggle(t.dataset.bilReact, t.dataset.typ); return; }
     if(t.id==='bil-close'){ $('#bil-overlay').classList.remove('show'); return; }
     if(t.dataset.bilYear){ bilYear=+t.dataset.bilYear; bilCat=null; bilRender(); }
