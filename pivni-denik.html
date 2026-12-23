@@ -1488,7 +1488,6 @@
   .logo-mug{position:relative;}
   html.xmas .xm-hat{display:block; position:absolute; left:-1px; top:-12px; width:28px; height:21px; transform:rotate(-14deg); pointer-events:none;}
   @media (prefers-reduced-motion:reduce){ .xm-snow i,.xm-garland{animation:none !important;} }
-  .topbar{position:relative;}
 
   .bil-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
   .bil-cell{padding:0; border:0; background:none; text-align:left; cursor:pointer; font:inherit; color:inherit; display:block; width:100%;}
@@ -3009,7 +3008,7 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
       online = true; setSync('online','Připojeno · '+remote.length+' piv v databázi');
       // push any records that never made it up
       for(const b of stillUnsynced){ await sbPush(b); }
-      renderAll();
+      renderFromSync(renderAll);
     } catch(e){
       online=false; setSync('offline','Offline — pracuji lokálně'); 
     }
@@ -4045,6 +4044,20 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
     return html;
   }
   /* ---- comments shown directly on the feed card: last two + quick input ---- */
+  // Rozepsaný komentář musí přežít překreslení: text se drží stranou a synchronizace
+  // na pozadí počká s překreslením hlavní stránky, dokud je kurzor v poli.
+  const ccDrafts={};
+  let ccWaiting=false;
+  function ccTyping(){ const a=document.activeElement; return !!(a && a.matches && a.matches('#feed [data-cc-input]')); }
+  function renderFromSync(fn){ if(ccTyping()){ ccWaiting=true; return; } fn(); }
+  document.addEventListener('input', e=>{
+    const id=e.target.dataset && e.target.dataset.ccInput; if(!id) return;
+    if(e.target.value) ccDrafts[id]=e.target.value; else delete ccDrafts[id];
+  });
+  document.addEventListener('focusout', e=>{
+    if(!(e.target.dataset && e.target.dataset.ccInput)) return;
+    setTimeout(()=>{ if(ccWaiting && !ccTyping()){ ccWaiting=false; renderAll(); } }, 400);
+  });
   function cardCommentsInner(b){
     const list=commentsMap[b.id]||[];
     const last=list.slice(-2);
@@ -4053,7 +4066,7 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
     html+=last.map(c=>'<div class="cc-row"><span class="mini-avatar" style="background:'+avatarColor(c.osoba)+'">'+esc(initials(c.osoba))+'</span>'
       +'<span class="cc-text"><b>'+esc(c.osoba)+'</b>'+esc(c.text)+'</span></div>').join('');
     html+='<div class="comment-input-row">'
-      +'<input type="text" class="comment-input" data-cc-input="'+b.id+'" placeholder="'+(list.length?'Odpovědět…':'Napsat komentář…')+'" maxlength="240" autocomplete="off">'
+      +'<input type="text" class="comment-input" data-cc-input="'+b.id+'" value="'+esc(ccDrafts[b.id]||'')+'" placeholder="'+(list.length?'Odpovědět…':'Napsat komentář…')+'" maxlength="240" autocomplete="off">'
       +'<button class="comment-send" data-cc-send="'+b.id+'" aria-label="Odeslat">'+sendIcon()+'</button>'
       +'</div>';
     return html;
@@ -4082,6 +4095,7 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
     input.disabled=true;
     const id=await commentAdd(pivoId, text);
     if(id){
+      delete ccDrafts[pivoId];
       if(!commentsMap[pivoId]) commentsMap[pivoId]=[];
       commentsMap[pivoId].push({ id, osoba:cfg.name, text, date:new Date().toISOString() });
       refreshCardComment(pivoId, true);
@@ -4090,6 +4104,7 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
     } else {
       toast('Komentář se nepodařilo uložit', true);
       input.disabled=false;
+      const now=document.querySelector('[data-cc-input="'+pivoId+'"]'); if(now) now.disabled=false;
     }
   }
   function refreshCommentThread(pivoId, keepOpen){
@@ -9534,7 +9549,7 @@ var qrcode = function() {
   resetForm();
   renderAll();
 
-  if(sbConfigured()){ setSync('syncing','Připojuji…'); sbPull(); breweriesPull(); venuePhotosPull(); likesPull().then(onLikesUpdated); commentsPull(); wishPull(); tripsPull(); venueWishPull(); navrhyPull(); partyGoalPull().then(renderPartyGoal); soubojePull().then(()=>{ if(activeView==='board') renderBoard(); }); rokPull().then(()=>{ bilBanner(); autorRender(); }); reakPull(); }
+  if(sbConfigured()){ setSync('syncing','Připojuji…'); sbPull(); breweriesPull(); venuePhotosPull(); likesPull().then(()=>renderFromSync(onLikesUpdated)); commentsPull(); wishPull(); tripsPull(); venueWishPull(); navrhyPull(); partyGoalPull().then(renderPartyGoal); soubojePull().then(()=>{ if(activeView==='board') renderBoard(); }); rokPull().then(()=>{ bilBanner(); autorRender(); }); reakPull(); }
   else setSync('offline','Nepřipojeno — data jen v tomto prohlížeči');
 
   if(!cfg.name) setTimeout(openName, 400);
@@ -10453,7 +10468,7 @@ var qrcode = function() {
     if(rx){ pickReaction(rx.dataset.reactionId, rx.dataset.reactionOwner, rx.dataset.reaction); return; }
     if(!e.target.closest('.reaction-pop')) closeReactionPop();
   });
-  setInterval(()=>{ if(sbConfigured() && document.visibilityState==='visible'){ sbPull(); breweriesPull(); venuePhotosPull(); likesPull().then(onLikesUpdated); commentsPull(); wishPull(); tripsPull(); venueWishPull(); navrhyPull(); partyGoalPull().then(renderPartyGoal); soubojePull().then(()=>{ if(activeView==='board') renderBoard(); }); rokPull().then(()=>{ bilBanner(); autorRender(); }); reakPull(); } }, 30000);
+  setInterval(()=>{ if(sbConfigured() && document.visibilityState==='visible'){ sbPull(); breweriesPull(); venuePhotosPull(); likesPull().then(()=>renderFromSync(onLikesUpdated)); commentsPull(); wishPull(); tripsPull(); venueWishPull(); navrhyPull(); partyGoalPull().then(renderPartyGoal); soubojePull().then(()=>{ if(activeView==='board') renderBoard(); }); rokPull().then(()=>{ bilBanner(); autorRender(); }); reakPull(); } }, 30000);
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && sbConfigured()) sbPull(); });
   /* ===================== Bilance roku ===================== */
   const BIL_LKEY='pivni-denik-rok-v1';
