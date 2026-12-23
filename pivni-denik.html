@@ -1546,6 +1546,13 @@
   .autor-act{display:flex; justify-content:flex-end; gap:16px; margin-top:8px;}
   .autor-act button{background:none; border:0; color:var(--text-3); font:inherit; font-size:12.5px; cursor:pointer; padding:4px 0;}
   .autor-add{width:100%; margin:0 0 var(--s3); padding:14px; border-radius:var(--r-card); border:1.5px dashed var(--hairline-strong); background:none; color:var(--text-3); font:inherit; font-size:14px; cursor:pointer;}
+
+  .search-sum{margin:2px 0 var(--s3); padding:0 2px; font-size:13.5px; color:var(--text-2);}
+  .search-sum b{color:var(--amber-bright); font-weight:700;}
+  #globalsearch-overlay .sheet{height:90%; max-height:90%;}
+  .gs-score{flex-shrink:0; text-align:right; min-width:52px;}
+  .gs-score b{display:block; font-size:17px; font-weight:800; line-height:1.15; color:var(--amber-bright); font-variant-numeric:tabular-nums;}
+  .gs-score small{font-size:11.5px; color:var(--text-3); white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -1629,6 +1636,7 @@
           <button type="button" class="search-clear" id="search-all-clear" style="display:none" aria-label="Vymazat hledání"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
 
+        <div class="search-sum" id="search-sum" style="display:none"></div>
         <div id="feed"></div>
         <div class="bottom-space"></div>
       </div>
@@ -2450,7 +2458,7 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
       </div>
       <div class="search-wrap" style="margin-bottom:var(--s3)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3" stroke-linecap="round"/></svg>
-        <input type="text" id="globalsearch-input" placeholder="Pivo, pivovar, výlet…" autocomplete="off">
+        <input type="text" id="globalsearch-input" placeholder="Pivo, pivovar, podnik…" autocomplete="off">
       </div>
       <div id="globalsearch-results"></div>
     </div>
@@ -5623,12 +5631,55 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
       }
     });
   }
-  function matchQ(b,q){ if(!q) return true; return [b.name,b.brewery,b.collab,b.style,b.where,b.note,b.osoba].some(f=>(f||'').toLowerCase().includes(q)); }
+  /* ---------- hledání: slova v libovolném pořadí, bez háčků, i rok a hodnocení ---------- */
+  const hayCache=new WeakMap();
+  function beerHay(b){
+    const f=[b.name,b.brewery,b.collab,b.style,b.where,b.note,b.osoba], raw=f.join('\u0001');
+    let c=hayCache.get(b);
+    if(!c || c.raw!==raw){
+      const fields=f.map(norm);
+      c={ raw, fields, text:' '+fields.join(' | ')+' ', ident:' '+[fields[0],fields[1],fields[2],fields[4]].join(' | ')+' ' };
+      hayCache.set(b,c);
+    }
+    return c;
+  }
+  let stylePhrase=''; // klepnutí na styl hledá přesné slovní spojení, ne jednotlivá slova
+  // Vrátí {test(b), rating}. Číslo 1–10 je součást názvu („fabian 10“), pokud takové pivo existuje;
+  // jinak hodnocení („petr 9“). Zápis „9/10“ znamená hodnocení vždy.
+  function compileQ(q){
+    q=(q||'').trim();
+    const phrase=norm(q);
+    if(!q) return { test:()=>true, rating:0 };
+    if(stylePhrase && phrase && phrase===norm(stylePhrase)) return { test:b=>beerHay(b).fields.some(f=>f.includes(phrase)), rating:0 };
+    let rating=0;
+    const rest=q.replace(/(^|\s)(10|[1-9])\s*\/\s*10(?=\s|$)/, (m,sp,n)=>{ rating=+n; return ' '; });
+    const toks=norm(rest).split(' ').filter(t=>t && t!=='pivovar');
+    if(!toks.length && !rating) return { test:()=>phrase==='pivovar', rating:0 };
+    const words=toks.filter(t=>!/^\d+$/.test(t)), nums=toks.filter(t=>/^\d+$/.test(t));
+    const wordsOk=b=>{ const h=beerHay(b).text; return words.every(t=>h.includes(t)); };
+    const checks=[];
+    nums.forEach(n=>{
+      const inName=b=>beerHay(b).ident.includes(' '+n+' ');
+      if(/^(19|20)\d\d$/.test(n)) checks.push(b=>(b.date||'').slice(0,4)===n || inName(b));
+      else if(!rating && +n>=1 && +n<=10 && String(+n)===n && !beers.some(b=>wordsOk(b) && inName(b))) rating=+n;
+      else checks.push(b=>beerHay(b).text.includes(' '+n+' ') || (n.length>2 && beerHay(b).text.includes(n)));
+    });
+    return { test:b=>wordsOk(b) && checks.every(f=>f(b)) && (!rating || +b.rating===rating), rating };
+  }
+  function avgCz(list){ const r=list.filter(b=>b.rating>0); return r.length? (r.reduce((s,b)=>s+b.rating,0)/r.length).toFixed(1).replace('.',',') : ''; }
+  function zapisWord(n){ return n===1?'zápis':(n>=2&&n<=4?'zápisy':'zápisů'); }
+  function searchSummary(list, rating){
+    const last=list.reduce((m,b)=>(b.date||'')>m?b.date:m,''), avg=avgCz(list);
+    return '<b>'+list.length+'</b> '+zapisWord(list.length)
+      +(rating?' · s hodnocením <b>'+rating+'/10</b>':(avg?' · průměr <b>'+avg+'</b>':''))
+      +(last?' · naposledy '+esc(czDate(last)):'');
+  }
   function filterByStyle(name){
     if(!name) return;
     switchView('home');
     const inp=$('#search-all');
     if(inp){ inp.value=name; inp.blur(); }
+    stylePhrase=name;
     renderHome(true);
     toast('Filtr: '+name);
   }
@@ -5646,12 +5697,15 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
     const q=($('#search-all')?$('#search-all').value:'').trim().toLowerCase();
     if($('#search-all-clear')) $('#search-all-clear').style.display = q ? 'flex' : 'none';
     const mineOnly = homeScope==='mine';
-    let arr=beers.filter(b=>matchQ(b,q) && (!mineOnly || b.osoba===cfg.name)
+    const cq=compileQ(q);
+    let arr=beers.filter(b=>cq.test(b) && (!mineOnly || b.osoba===cfg.name)
       && (!personFilter || b.osoba===personFilter)
       && (!monthFilter || (b.date && b.date.slice(0,7)===thisMonthKey()))
       && (!hideHome || b.context!=='doma'));
     arr=sortBeers(arr, homeSort);
     feedFull=arr;
+    const sum=$('#search-sum');
+    if(sum){ sum.style.display=(q&&arr.length)?'block':'none'; sum.innerHTML=(q&&arr.length)?searchSummary(arr,cq.rating):''; }
     // a background sync or data edit shouldn't yank the feed back to page 1 while
     // someone's mid-scroll through older entries — only reset when the view itself changed
     feedShown = resetPaging ? Math.min(FEED_PAGE, feedFull.length) : Math.min(Math.max(feedShown, FEED_PAGE), feedFull.length);
@@ -5719,7 +5773,8 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
     list.classList.toggle('feed-grid', isGrid);
     removeFeedSentinel();
     if(!feedFull.length){
-      const msg = mineOnly
+      const searching=!!($('#search-all') && $('#search-all').value.trim());
+      const msg = searching ? 'Nic jsem nenašel.' : mineOnly
         ? 'Zatím žádná tvoje piva.<br>Klepni na ➕ a přidej první.'
         : (sbConfigured()?'Zatím tu nic není.<br>Buď první, kdo něco naleje.':'Přidej první pivo — a v Profilu zapni sdílení,<br>ať vidíš i kamarády.');
       list.innerHTML='<div class="empty"><div class="empty-glass">'+bigGlass()+'</div><p>'+msg+'</p></div>';
@@ -6301,35 +6356,54 @@ create policy "komentare mazat"  on komentare for delete using (true);</div>
   }
 
   /* ---------- global search: piva + pivovary + výlety at once ---------- */
+  let gsAll=false;
+  // detail z hledání ukazuje vždy celou historii, ne období zvolené v Žebříčku
+  function openAllTime(fn){ const p=boardPeriod; boardPeriod='all'; try{ fn(); } finally{ boardPeriod=p; } }
   function runGlobalSearch(q){
     const box=$('#globalsearch-results'); if(!box) return;
-    const nq=q.trim().toLowerCase();
-    if(!nq){ box.innerHTML='<p class="muted center">Piš a hledej napříč pivy, pivovary i výlety.</p>'; return; }
-    const beerHits=beers.filter(b=>matchQ(b,nq)).slice(0,20);
-    const brewHits=knownBreweries().filter(n=>n.toLowerCase().includes(nq)).slice(0,10);
-    const tripHits=trips.filter(t=>(t.nazev||'').toLowerCase().includes(nq)).slice(0,10);
+    const nq=norm(q);
+    if(!nq){ box.innerHTML='<p class="muted center">Pivo, pivovar, podnik nebo výlet.</p>'; return; }
+    const toks=nq.split(' ').filter(t=>t!=='pivovar');
+    const nameHit=n=>{ const h=norm(n); return toks.length>0 && toks.every(t=>h.includes(t)); };
 
+    // každé pivo jednou, i když ho měla parta patnáctkrát
+    const cq=compileQ(q), all={}, hit={};
+    beers.forEach(b=>{ const k=beerKey(b); (all[k]=all[k]||[]).push(b); if(cq.test(b)) hit[k]=(hit[k]||0)+1; });
+    const newest=l=>l.reduce((m,b)=>(b.date||'')>(m.date||'')?b:m, l[0]);
+    const groups=Object.keys(hit).map(k=>{ const l=all[k], last=newest(l); return { l, last, n:hit[k], byName:nameHit(last.name+' '+(last.brewery||'')) }; })
+      .sort((x,y)=>(y.byName-x.byName) || (y.n-x.n) || (y.last.date||'').localeCompare(x.last.date||''));
+    const LIM=8, shown=gsAll?groups:groups.slice(0,LIM);
+    const row=g=>{
+      const b=g.last, ph=b.foto?b:g.l.find(x=>x.foto), mine=avgCz(g.l.filter(x=>x.osoba===cfg.name)), avg=avgCz(g.l);
+      const cnt=g.n<g.l.length ? g.n+' z '+g.l.length+' zápisů' : g.l.length+' '+zapisWord(g.l.length);
+      return '<div class="row-item" data-open="'+esc(b.id)+'">'
+        +(ph?'<img class="row-ic" style="object-fit:cover" loading="lazy" src="'+esc(storageUrl(ph.foto))+'" alt="">':'<div class="row-ic">'+glassMark()+'</div>')
+        +'<div class="row-tx"><div class="t">'+esc(b.name)+'</div><div class="d">'+(b.brewery?esc(b.brewery)+' · ':'')+cnt+'</div></div>'
+        +'<div class="gs-score"><b>'+(avg||'–')+'</b><small>'+(mine?'ty '+mine:'neměl jsi')+'</small></div></div>';
+    };
+    const title=(t,first)=>'<div class="sec-title'+(first?' first':'')+'"'+(first?' style="margin-top:0"':'')+'>'+t+'</div>';
     let html='';
-    if(beerHits.length){
-      html+='<div class="sec-title first" style="margin-top:0">Piva</div>';
-      html+='<div class="card list-card">'+beerHits.map(tripBeerRow).join('')+'</div>';
+    if(groups.length){
+      html+=title('Piva',true)+'<div class="card list-card">'+shown.map(row).join('')+'</div>';
+      if(groups.length>shown.length) html+='<button type="button" class="btn btn-ghost" data-gs-all style="margin-top:8px">Zobrazit všech '+groups.length+' piv</button>';
     }
-    if(brewHits.length){
-      html+='<div class="sec-title">Pivovary</div>';
-      html+='<div class="card list-card">'+brewHits.map(n=>
-        '<div class="row-item" data-gs-brewery="'+esc(norm(n))+'"><div class="row-ic">'+breweryIcon2()+'</div><div class="row-tx"><div class="t">'+esc(n)+'</div></div></div>'
-      ).join('')+'</div>';
-    }
+    const pin='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>';
+    const brews={}, places={};
+    beers.forEach(b=>{
+      beerBreweries(b).forEach(n=>{ const k=norm(n); if(k && nameHit(n)) (brews[k]=brews[k]||{n:(breweryCache[k]&&breweryCache[k].nazev)||n,c:0}).c++; });
+      const w=(b.where||'').trim(), k=norm(w); if(k && nameHit(w)) (places[k]=places[k]||{n:w,c:0}).c++;
+    });
+    const list=(o,attr,ic)=>Object.keys(o).sort((x,y)=>o[y].c-o[x].c).slice(0,10).map(k=>
+      '<div class="row-item" '+attr+'="'+esc(k)+'"><div class="row-ic">'+ic+'</div><div class="row-tx"><div class="t">'+esc(o[k].n)+'</div><div class="d">'+o[k].c+' '+zapisWord(o[k].c)+'</div></div></div>').join('');
+    const bh=list(brews,'data-gs-brewery',breweryIcon2()), vh=list(places,'data-gs-venue',pin);
+    if(bh) html+=title('Pivovary',!html)+'<div class="card list-card">'+bh+'</div>';
+    if(vh) html+=title('Podniky',!html)+'<div class="card list-card">'+vh+'</div>';
+    const tripHits=trips.filter(t=>nameHit(t.nazev||'')).slice(0,10);
     if(tripHits.length){
-      html+='<div class="sec-title">Výlety</div>';
-      html+='<div class="card list-card">'+tripHits.map(t=>
-        '<div class="row-item" data-gs-trip="'+t.id+'"><div class="row-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20l-5.5-2V4L9 6m0 14l6-2m-6 2V6m6 12l5.5 2V6L15 4m0 14V4M9 6l6-2"/></svg></div><div class="row-tx"><div class="t">'+esc(t.nazev)+'</div><div class="d">'+esc(tripDateLabel(t))+'</div></div></div>'
-      ).join('')+'</div>';
+      html+=title('Výlety',!html)+'<div class="card list-card">'+tripHits.map(t=>
+        '<div class="row-item" data-gs-trip="'+esc(t.id)+'"><div class="row-ic">'+pin+'</div><div class="row-tx"><div class="t">'+esc(t.nazev||'')+'</div></div></div>').join('')+'</div>';
     }
-    if(!beerHits.length && !brewHits.length && !tripHits.length){
-      html='<p class="muted center">Nic jsem nenašel.</p>';
-    }
-    box.innerHTML=html;
+    box.innerHTML=html || '<p class="muted center">Nic jsem nenašel.</p>';
   }
 
   function renderStats(){
@@ -9680,6 +9754,7 @@ var qrcode = function() {
   });
   // search/sort/segment
   if($('#search-all')) $('#search-all').addEventListener('input', e=>{
+    stylePhrase='';
     $('#search-all-clear').style.display = e.target.value ? 'flex' : 'none';
     renderHome(true);
   });
@@ -10320,18 +10395,21 @@ var qrcode = function() {
   });
   // global search
   $('#globalsearch-open').addEventListener('click', ()=>{
-    $('#globalsearch-input').value='';
+    $('#globalsearch-input').value=''; gsAll=false;
     runGlobalSearch('');
     $('#globalsearch-overlay').classList.add('show');
     setTimeout(()=>$('#globalsearch-input').focus(), 150);
   });
   $('#globalsearch-close').addEventListener('click', ()=>$('#globalsearch-overlay').classList.remove('show'));
-  $('#globalsearch-input').addEventListener('input', e=>runGlobalSearch(e.target.value));
+  $('#globalsearch-input').addEventListener('input', e=>{ gsAll=false; runGlobalSearch(e.target.value); });
   $('#globalsearch-results').addEventListener('click', e=>{
     const op=e.target.closest('[data-open]');
     if(op){ $('#globalsearch-overlay').classList.remove('show'); openBeerDetail(op.dataset.open); return; }
+    if(e.target.closest('[data-gs-all]')){ gsAll=true; runGlobalSearch($('#globalsearch-input').value); return; }
+    const gv=e.target.closest('[data-gs-venue]');
+    if(gv){ $('#globalsearch-overlay').classList.remove('show'); openAllTime(()=>openVenueDetail(gv.dataset.gsVenue)); return; }
     const gb=e.target.closest('[data-gs-brewery]');
-    if(gb){ $('#globalsearch-overlay').classList.remove('show'); openBreweryDetail(gb.dataset.gsBrewery); return; }
+    if(gb){ $('#globalsearch-overlay').classList.remove('show'); openAllTime(()=>openBreweryDetail(gb.dataset.gsBrewery)); return; }
     const gt=e.target.closest('[data-gs-trip]');
     if(gt){ $('#globalsearch-overlay').classList.remove('show'); openTripDetail(gt.dataset.gsTrip, false); return; }
   });
